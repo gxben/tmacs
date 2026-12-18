@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.1](https://github.com/gxben/tmacs/compare/v1.0.0...v1.0.1) (2026-12-18)
+
+### Bug Fixes
+
+* **files:** reread an already visited file when finding it again ([666c313](https://github.com/gxben/tmacs/commit/666c313bfa362b4e9f2639654607cbd65e4eb7f6))
+
 ## 1.0.0 (2026-11-17)
 
 ### Bug Fixes
