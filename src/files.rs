@@ -148,6 +148,7 @@ pub fn visit(ed: &mut Editor, path: &Path) -> Result<BufId, String> {
     let path = normalize(path);
     for &b in &ed.live_buffers() {
         if ed.buf(b).path.as_deref() == Some(path.as_path()) && ed.buf(b).kind == BufKind::Normal {
+            reread_if_changed(ed, b);
             return Ok(b);
         }
     }
@@ -706,15 +707,52 @@ fn revert(ed: &mut Editor, b: BufId) {
     };
     match read_file(&p) {
         Ok((s, crlf, _)) => {
-            let buf = ed.bufm(b);
-            buf.replace_all_minimal(&s);
-            buf.crlf = crlf;
-            buf.mark_saved();
-            buf.mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
+            reload_text(ed, b, &p, &s, crlf);
             ed.msg(format!("Reverted {}", abbreviate(&p)));
         }
         Err(e) => ed.error(format!("Reverting: {e}")),
     }
+}
+
+fn reload_text(ed: &mut Editor, b: BufId, p: &Path, s: &str, crlf: bool) {
+    let buf = ed.bufm(b);
+    buf.replace_all_minimal(s);
+    buf.crlf = crlf;
+    buf.mark_saved();
+    buf.mtime = std::fs::metadata(p).and_then(|m| m.modified()).ok();
+}
+
+/// Visiting a file that already has a buffer rereads it from disk, so the
+/// buffer shows what the file holds now. An unmodified buffer is refreshed
+/// in place (point and markers kept by the minimal edit); a modified one is
+/// only touched after confirming, as Emacs's `find-file-noselect` does.
+fn reread_if_changed(ed: &mut Editor, b: BufId) {
+    let Some(p) = ed.buf(b).path.clone() else {
+        return;
+    };
+    // A missing or unreadable file leaves the buffer as it is.
+    let Ok((s, crlf, _)) = read_file(&p) else {
+        return;
+    };
+    let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
+    if ed.buf(b).modified {
+        if mtime != ed.buf(b).mtime {
+            ed.yes_or_no(
+                format!(
+                    "File {} changed on disk.  Discard your edits? ",
+                    abbreviate(&p)
+                ),
+                YnAction::Revert(b),
+            );
+        }
+        return;
+    }
+    if ed.buf(b).text == s && ed.buf(b).crlf == crlf {
+        ed.bufm(b).mtime = mtime;
+        return;
+    }
+    reload_text(ed, b, &p, &s, crlf);
+    ed.msg(format!("Reread {} from disk", abbreviate(&p)));
 }
 
 fn revert_buffer_now(ed: &mut Editor) {

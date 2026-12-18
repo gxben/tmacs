@@ -773,6 +773,37 @@ fn find_file_with_completion() {
 }
 
 #[test]
+fn find_file_rereads_visited_file() {
+    let d = tmpdir("reread");
+    let f = d.join("r.txt");
+    std::fs::write(&f, "one\ntwo\n").unwrap();
+    let mut e = ed("|");
+    crate::files::open_path(&mut e, &f, None);
+    let bid = e.cur();
+    k(&mut e, "C-n");
+    std::fs::write(&f, "one\ntwo\nthree\n").unwrap();
+    crate::files::open_path(&mut e, &f, None);
+    assert_eq!(e.cur(), bid, "same buffer reused");
+    assert_eq!(e.b().text.to_string(), "one\ntwo\nthree\n");
+    assert!(!e.b().modified);
+    assert_eq!(e.pt(), 4, "point kept");
+    assert!(e.message.as_deref().unwrap().starts_with("Reread"));
+
+    // Modified buffer: ask before discarding edits.
+    t(&mut e, "X");
+    e.bm().mtime = None; // file changed on disk since last read
+    crate::files::open_path(&mut e, &f, None);
+    assert!(e.message.as_deref().unwrap().contains("changed on disk"));
+    t(&mut e, "n");
+    assert!(e.b().text.to_string().contains('X'));
+    e.bm().mtime = None;
+    crate::files::open_path(&mut e, &f, None);
+    t(&mut e, "y");
+    assert_eq!(e.b().text.to_string(), "one\ntwo\nthree\n");
+    assert!(!e.b().modified);
+}
+
+#[test]
 fn save_buffers_kill_terminal_prompts() {
     let d = tmpdir("exit");
     let f = d.join("m.txt");
