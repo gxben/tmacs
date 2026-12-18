@@ -789,8 +789,15 @@ fn find_file_rereads_visited_file() {
     assert_eq!(e.pt(), 4, "point kept");
     assert!(e.message.as_deref().unwrap().starts_with("Reread"));
 
-    // Modified buffer: ask before discarding edits.
+    // Modified buffer, file unchanged on disk: no prompt, edits kept.
     t(&mut e, "X");
+    e.message = None;
+    crate::files::open_path(&mut e, &f, None);
+    assert!(e.read_key.is_none(), "no prompt");
+    assert!(e.b().modified);
+    assert!(e.b().text.to_string().contains('X'));
+
+    // Modified buffer, file changed on disk: ask before discarding edits.
     e.bm().mtime = None; // file changed on disk since last read
     crate::files::open_path(&mut e, &f, None);
     assert!(e.message.as_deref().unwrap().contains("changed on disk"));
